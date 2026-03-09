@@ -158,29 +158,26 @@ app.get('/api/launches', async (req, res) => {
   const statusFilter = req.query.status as string;
 
   try {
-    const items = await db.query.launches.findMany({
-      offset: (page - 1) * limit,
-      limit: limit,
+    // Fetch all launches to handle in-memory status filtering correctly
+    const allItems = await db.query.launches.findMany({
       with: {
         purchases: { columns: { amount: true } }
       },
       orderBy: [desc(launches.createdAt)]
     });
 
-    const [totalResult] = await db.select({ count: count() }).from(launches);
-    const totalCount = totalResult.count;
-
-    const launchesWithStatus = items.map(launch => {
+    const launchesWithStatus = allItems.map(launch => {
       const totalPurchased = launch.purchases.reduce((acc, p) => acc + p.amount, 0);
       const status = getLaunchStatus(launch, totalPurchased);
       return { ...launch, status };
     });
 
     const filtered = statusFilter ? launchesWithStatus.filter(l => l.status === statusFilter) : launchesWithStatus;
+    const paginated = filtered.slice((page - 1) * limit, page * limit);
 
     res.status(200).json({
-      launches: filtered,
-      total: statusFilter ? filtered.length : totalCount,
+      launches: paginated,
+      total: filtered.length,
       page,
       limit
     });
@@ -361,20 +358,33 @@ app.post('/api/launches/:id/purchase', authenticateJWT, async (req: AuthRequest,
       return res.status(400).json({ error: "Exceeds totalSupply" });
     }
 
-    // Pricing Calculation
+    // Global Tiered Pricing Calculation
     let remaining = amount;
     let totalCost = 0;
+    let currentGlobalProgress = totalPurchased;
 
     const sortedTiers = [...launch.tiers].sort((a, b) => a.minAmount - b.minAmount);
+    
     if (sortedTiers.length > 0) {
       for (const tier of sortedTiers) {
         if (remaining <= 0) break;
-        const tierCapacity = tier.maxAmount - tier.minAmount;
-        const fillAmount = Math.min(remaining, tierCapacity);
-        totalCost += fillAmount * tier.pricePerToken;
-        remaining -= fillAmount;
+        
+        // Check if this purchase falls into this tier's range
+        if (currentGlobalProgress < tier.maxAmount) {
+          const tierStart = Math.max(currentGlobalProgress, tier.minAmount);
+          const tierCapacity = tier.maxAmount - tierStart;
+          
+          if (tierCapacity > 0) {
+            const fillAmount = Math.min(remaining, tierCapacity);
+            totalCost += fillAmount * tier.pricePerToken;
+            remaining -= fillAmount;
+            currentGlobalProgress += fillAmount;
+          }
+        }
       }
     }
+    
+    // Remaining amount beyond all tiers
     if (remaining > 0) {
       totalCost += remaining * launch.pricePerToken;
     }

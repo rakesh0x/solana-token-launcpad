@@ -8,87 +8,99 @@ datasource db {
 }
 
 model User {
-  id        String     @id @default(uuid())
+  id        String     @id @default(dbgenerated("gen_random_uuid()"))
   email     String     @unique
   password  String
   name      String
   launches  Launch[]   @relation("Creator")
   purchases Purchase[]
-  createdAt DateTime   @default(now())
+  createdAt DateTime   @default(now()) @map("created_at")
+
+  @@map("users")
 }
 
 model Launch {
-  id             String           @id @default(uuid())
-  name           String
-  symbol         String
-  totalSupply    Float
-  pricePerToken  Float
-  startsAt       DateTime
-  endsAt         DateTime
-  maxPerWallet   Float
-  description    String
-  creator        User             @relation("Creator", fields: [creatorId], references: [id])
-  creatorId      String
-  tiers          LaunchTier[]
-  vesting        LaunchVesting?
-  whitelist      WhitelistEntry[]
-  referralCodes  ReferralCode[]
-  purchases      Purchase[]
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
+  id            String           @id @default(dbgenerated("gen_random_uuid()"))
+  name          String
+  symbol        String
+  totalSupply   Float            @map("total_supply")
+  pricePerToken Float            @map("price_per_token")
+  startsAt      DateTime         @map("starts_at")
+  endsAt        DateTime         @map("ends_at")
+  maxPerWallet  Float            @map("max_per_wallet")
+  description   String
+  creator       User             @relation("Creator", fields: [creatorId], references: [id])
+  creatorId     String           @map("creator_id")
+  tiers         LaunchTier[]
+  vesting       LaunchVesting?
+  whitelist     WhitelistEntry[]
+  referralCodes ReferralCode[]
+  purchases     Purchase[]
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @default(now()) @updatedAt @map("updated_at")
+
+  @@map("launches")
 }
 
 model LaunchTier {
-  id            String @id @default(uuid())
+  id            String @id @default(dbgenerated("gen_random_uuid()"))
   launch        Launch @relation(fields: [launchId], references: [id])
-  launchId      String
-  minAmount     Float
-  maxAmount     Float
-  pricePerToken Float
+  launchId      String @map("launch_id")
+  minAmount     Float  @map("min_amount")
+  maxAmount     Float  @map("max_amount")
+  pricePerToken Float  @map("price_per_token")
+
+  @@map("launch_tiers")
 }
 
 model LaunchVesting {
-  id           String @id @default(uuid())
-  launch       Launch @relation(fields: [launchId], references: [id])
-  launchId     String @unique
-  cliffDays    Int
-  vestingDays  Int
-  tgePercent   Float
+  id          String @id @default(dbgenerated("gen_random_uuid()"))
+  launch      Launch @relation(fields: [launchId], references: [id])
+  launchId    String @unique @map("launch_id")
+  cliffDays   Int    @map("cliff_days")
+  vestingDays Int    @map("vesting_days")
+  tgePercent  Float  @map("tge_percent")
+
+  @@map("launch_vesting")
 }
 
 model WhitelistEntry {
-  id             String @id @default(uuid())
-  launch         Launch @relation(fields: [launchId], references: [id])
-  launchId       String
-  walletAddress  String
+  id            String @id @default(dbgenerated("gen_random_uuid()"))
+  launch        Launch @relation(fields: [launchId], references: [id])
+  launchId      String @map("launch_id")
+  walletAddress String @map("wallet_address")
 
   @@unique([launchId, walletAddress])
+  @@map("whitelist_entries")
 }
 
 model ReferralCode {
-  id              String     @id @default(uuid())
+  id              String     @id @default(dbgenerated("gen_random_uuid()"))
   launch          Launch     @relation(fields: [launchId], references: [id])
-  launchId        String
+  launchId        String     @map("launch_id")
   code            String
-  discountPercent Float
-  maxUses         Int
-  usedCount       Int        @default(0)
+  discountPercent Float      @map("discount_percent")
+  maxUses         Int        @map("max_uses")
+  usedCount       Int        @default(0) @map("used_count")
   purchases       Purchase[]
 
   @@unique([launchId, code])
+  @@map("referral_codes")
 }
 
 model Purchase {
-  id            String        @id @default(uuid())
+  id            String        @id @default(dbgenerated("gen_random_uuid()"))
   launch        Launch        @relation(fields: [launchId], references: [id])
-  launchId      String
+  launchId      String        @map("launch_id")
   user          User          @relation(fields: [userId], references: [id])
-  userId        String
-  walletAddress String
+  userId        String        @map("user_id")
+  walletAddress String        @map("wallet_address")
   amount        Float
-  totalCost     Float
-  txSignature   String        @unique
+  totalCost     Float         @map("total_cost")
+  txSignature   String        @unique @map("tx_signature")
   referralCode  ReferralCode? @relation(fields: [referralId], references: [id])
-  referralId    String?
-  createdAt     DateTime      @default(now())
+  referralId    String?       @map("referral_id")
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  @@map("purchases")
 }
